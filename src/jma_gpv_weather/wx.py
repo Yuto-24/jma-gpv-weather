@@ -154,13 +154,25 @@ def query_wx(forecast, query, *, model):
             if sp is not None and level * 100 > sp:
                 level_reason = "BELOW_MODEL_SURFACE"
                 rh = None
+        values = {"pressure_hpa": level, "relative_humidity_percent": rh, "geopotential_height_gpm": hgt}
+        samples = {"pressure_hpa": level, "humidity": rh_trace, "height": hgt_trace, "surface_pressure": sp_trace}
+        if query.include_temperature:
+            temperature, temp_trace = None, []
+            if level_reason is None:
+                if level not in spec.LEVELS_HPA:
+                    level_reason = "PRESSURE_LEVEL_UNSUPPORTED"
+                else:
+                    temperature, level_reason, temp_trace = _sample(
+                        forecast.pressure, "tmp", level, needed["L-pall"], query, positive=True
+                    )
+            values["temperature_k"] = temperature
+            samples["temperature"] = temp_trace
         levels.append(WeatherResult(
             Availability.AVAILABLE if level_reason is None else Availability.UNAVAILABLE,
             "pressure_relative_humidity",
-            {"pressure_hpa": level, "relative_humidity_percent": rh, "geopotential_height_gpm": hgt},
+            values,
             level_reason, ("NOT_FOR_OPERATIONAL_USE", "HUMIDITY_IS_NOT_CLOUD_PROBABILITY"),
-            provenance({"pressure_hpa": level, "humidity": rh_trace, "height": hgt_trace,
-                        "surface_pressure": sp_trace}),
+            provenance(samples),
         ))
     available = sum(item.availability == Availability.AVAILABLE for item in levels)
     return HumidityProfileResult(

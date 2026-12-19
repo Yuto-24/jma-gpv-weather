@@ -82,6 +82,13 @@ HGTが有効でRHだけ欠測ならHGTは保持する。SP/HGTの欠測で面の
 `PROFILE_PARTIALLY_UNAVAILABLE`、全て無効なら`unavailable`となる。
 各面の状態を必ず確認する。
 
+0.8.0 では、同じ気圧面の気温も必要なときに `ALOFT_TEMPERATURE` と
+`PRESSURE_RELATIVE_HUMIDITY` を一緒に prepare し、
+`HumidityProfileQuery(..., include_temperature=True)` を使える。
+両変数が対応する面で、同じ地点と時刻に補間した `temperature_k` を返す。
+指定時は両方が使える面だけが available となる。従来の湿度単独の要求と
+portable 形式は変わらない。
+
 `CloudCoverQuery.layer`は`CloudLayer.TOTAL/LOW/MIDDLE/HIGH`。
 応答は`cloud_cover_percent`と`layer`を持つ`WeatherResult`。雲底・雲頂の数値は返さない。
 

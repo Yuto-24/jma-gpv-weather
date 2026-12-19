@@ -285,3 +285,21 @@ def test_pre_fix_wind_plus_wx_cache_is_rebuilt(model, tmp_path, monkeypatch):
     warm = client.prepare_run(RunId(RUN), req, runs)
     assert warm.query(query) == rebuilt.query(query)
     assert warm.check_altitude_coverage(query).availability == Availability.AVAILABLE
+
+
+@pytest.mark.parametrize("model", ("MSM", "GSM_JAPAN"))
+def test_temperature_on_the_native_humidity_level(model, tmp_path):
+    req = requirements(variables={WeatherVariable.PRESSURE_RELATIVE_HUMIDITY, WeatherVariable.ALOFT_TEMPERATURE})
+    client, codec, _, runs, forecast = desktop_case(tmp_path, model, req)
+    data = codec.from_bytes(codec.from_forecast(forecast).to_bytes())
+    offline = client.prepare_run(RunId(RUN), req, available_runs=runs, prepared_data=data)
+    query = replace(queries()[0], pressure_levels_hpa=(1000, 850), include_temperature=True)
+    below, level = offline.query(query).levels
+    assert below.reason_code == "BELOW_MODEL_SURFACE" and below.values["temperature_k"] is None
+    assert level.availability == Availability.AVAILABLE
+    assert level.values["temperature_k"] == pytest.approx(290 - 4 * 5 + 5.1)
+    assert level.provenance.trace["temperature"] == level.provenance.trace["humidity"]
+    assert "temperature_k" not in offline.query(replace(query, include_temperature=False)).levels[1].values
+    del offline.pressure[RUN, 850, "tmp"]
+    damaged = offline.query(query).levels[1]
+    assert damaged.reason_code == "DATA_NOT_PREPARED" and damaged.values["temperature_k"] is None

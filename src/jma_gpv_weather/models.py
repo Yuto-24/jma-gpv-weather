@@ -95,6 +95,7 @@ class HumidityProfileQuery:
     longitude: float
     valid_time: datetime
     pressure_levels_hpa: tuple[int, ...] = PRESSURE_RH_LEVELS_HPA
+    include_temperature: bool = False
 
 
 @dataclass(frozen=True)
