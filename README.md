@@ -134,7 +134,7 @@ data/
 └─ gsm-japan/                GSM専用root（raw/normalized/listings/locksを内包）
 ```
 
-CSV CLIは既存の`data/RUN_ID/*.bin`を再利用します。Weather APIは`data/raw/RUN_ID/`を使用します。破損ファイルは削除せず`.corrupt.TIMESTAMP`へ退避します。RISHへのアクセスを集中させないため、ダウンロードは逐次実行します。
+CSV CLIは既存の`data/RUN_ID/*.bin`を再利用します。Weather APIは`data/raw/RUN_ID/`を使用します。破損したrawは`.corrupt.TIMESTAMP`へ退避します。正規化キャッシュの照合に失敗した場合は`weather.nc.corrupt`へ退避し、取得済みの原本から再生成します。RISHへのアクセスを集中させないため、ダウンロードは逐次実行します。
 
 ## 取得済みMSMの海面更正気圧（MSLP）
 
@@ -172,7 +172,7 @@ else:
 | `TIME_OUTSIDE_COVERAGE` / `TIME_NOT_PREPARED` | 収録時刻の範囲外 / 範囲内で必要な面が欠落 |
 | `LOCATION_NOT_PREPARED` | 収録格子の範囲外 |
 | `MISSING_SOURCE_VALUE` / `INVALID_SOURCE_VALUE` | 必要な格子値が非有限 / 0以下 |
-| `SOURCE_UNAVAILABLE` | 準備済み予報で使用面に対応するRunの原本やハッシュが不足 |
+| `SOURCE_UNAVAILABLE` | 使用面のLsurf原本が特定できない（該当なし・複数候補）、またはハッシュが不足 |
 
 取得不能時は値と使用時刻を空にします。従来の非WX NetCDFキャッシュからの復元時には
 [全NaNの面が未収録として扱われます](docs/knowledge/entries/wx-missing-records.md)。
@@ -189,7 +189,7 @@ jma-gpv-weather prepare-terrain \
 
 RISHの通常の`gpv/original`一覧にはPzsがないため、公式ソースから別途入手してください。Pzsがない場合、風・気温・地上風は使用できますが、QNHだけが`MODEL_TERRAIN_UNAVAILABLE`になります。外部DEMや海面更正気圧へ暗黙にフォールバックしません。
 
-QNH推定の成功時には`MSM-derived estimated QNH`、`ESTIMATED_QNH_NOT_OFFICIAL`、使用地形、地点標高、診断用MSLP、計算方式versionを付与します。診断用MSLPは未収録なら`None`です。
+QNH推定の成功時には`MSM-derived estimated QNH`、`ESTIMATED_QNH_NOT_OFFICIAL`、使用地形、地点標高、診断用MSLP、計算方式versionを付与します。診断用MSLPは従来どおり収録時刻の間を補間するため、途中の欠測時刻をまたぐ場合があります。使用できる面がなければ`None`です。
 
 ## 出典
 

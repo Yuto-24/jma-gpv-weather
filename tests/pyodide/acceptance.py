@@ -1,5 +1,5 @@
 """Executed unchanged in Node and Chromium Pyodide against the desktop fixture."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
@@ -100,6 +100,21 @@ def acceptance():
     assert narrowed.query(queries[0]).availability.value == "unavailable"
     portable_narrowed = MsmPreparedData.from_bytes(MsmPreparedData.from_forecast(narrowed).to_bytes())
     assert client.prepare_run(selected, narrow, prepared_data=portable_narrowed).query(queries[2]) == surface_result
+    # A second source covers FH5 only. Narrowing must not invent a unique origin.
+    original, = portable_narrowed.selection.files
+    extra = replace(original, name=original.name.replace("00-15", "05-33"),
+                    url=original.url.replace("00-15", "05-33"), first_hour=5, last_hour=33)
+    overlap = replace(portable_narrowed,
+                      selection=replace(portable_narrowed.selection, files=(original, extra)),
+                      source_hashes={**portable_narrowed.source_hashes, extra.url: "a" * 64})
+    overlap = MsmPreparedData.from_bytes(overlap.to_bytes())
+    assert overlap.query_mslp(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    subset = client.prepare_run(selected, narrow, prepared_data=overlap)
+    assert subset.query(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    saved = MsmPreparedData.from_bytes(MsmPreparedData.from_forecast(subset).to_bytes())
+    assert saved.query_mslp(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    on_hour = replace(queries[4], valid_time=initial + timedelta(hours=1))
+    assert saved.query_mslp(on_hour) == data.query_mslp(on_hour)
     damaged = bytearray(payload)
     with ZipFile(BytesIO(payload)) as archive:
         member = archive.getinfo("metadata.npy")

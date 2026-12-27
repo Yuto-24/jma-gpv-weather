@@ -1,7 +1,7 @@
 """Portable MSM records, independent of GRIB, NetCDF, transport and file locks."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from copy import deepcopy
 from datetime import datetime
 import re
@@ -31,6 +31,7 @@ class MsmPreparedData:
     surface: RecordMap
     pressure: RecordMap
     source_hashes: dict[str, str]
+    _excluded_mslp_times: frozenset[datetime] = field(default_factory=frozenset, kw_only=True)
 
     @classmethod
     def from_forecast(cls, forecast):
@@ -40,7 +41,7 @@ class MsmPreparedData:
             raise TypeError("forecast must be an MSM PreparedForecast")
         surface, pressure = deepcopy((dict(forecast.surface), dict(forecast.pressure)))
         result = cls(forecast.selection, surface, pressure,
-                     dict(forecast.source_hashes))
+                     dict(forecast.source_hashes), _excluded_mslp_times=forecast._excluded_mslp_times)
         result.validate()
         return result
 
@@ -57,6 +58,8 @@ class MsmPreparedData:
 
         if not isinstance(self.selection, RunSelection) or not self.selection.files:
             invalid("missing source selection")
+        if any((t, 0, "mslp") not in self.surface for t in self._excluded_mslp_times):
+            invalid("unattributed MSLP time without record")
         urls = set()
         for remote in self.selection.files:
             if not isinstance(remote, RemoteFile) or not isinstance(remote.url, str):
@@ -125,6 +128,7 @@ class MsmPreparedData:
         from .dataset import PreparedForecast
         self.validate()
         forecast = PreparedForecast(self.selection, self.surface, self.pressure, self.source_hashes)
+        forecast._excluded_mslp_times = self._excluded_mslp_times
         return forecast.query_mslp(query)
 
     def _prepare(self, selection, requirements, *, terrain_provider=None):
@@ -148,8 +152,18 @@ class MsmPreparedData:
         MsmClient._validate_prepared(requirements, required_valid_times(requirements),
                                      surface, pressure)
         source_hashes = {remote.url: self.source_hashes[remote.url] for remote in selection.files}
-        return PreparedForecast(selection, surface, pressure,
-                                source_hashes, terrain_provider=terrain_provider)
+        forecast = PreparedForecast(selection, surface, pressure,
+                                    source_hashes, terrain_provider=terrain_provider)
+        # Keep legacy fields (including diagnostic MSLP) intact, but don't let narrowing
+        # turn an ambiguous hour into an apparently unique source for MslpQuery.
+        excluded = [f for f in self.selection.files if f.kind == "Lsurf" and f not in selection.files]
+        forecast._excluded_mslp_times = frozenset(
+            valid for valid, _, name in surface if name == "mslp" and (
+                valid in self._excluded_mslp_times or any(
+                    f.first_hour <= (valid - f.run_utc).total_seconds() / 3600 <= f.last_hour
+                    for f in excluded))
+        )
+        return forecast
 
     def to_bytes(self) -> bytes:
         """Versioned NPZ snapshot with bounded, pickle-free public decoding."""

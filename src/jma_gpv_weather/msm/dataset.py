@@ -2,7 +2,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 from typing import Callable
-from .spec import LEVELS_HPA, _bracket_hours, _cover, required_valid_times
+from .spec import LEVELS_HPA, _bracket_hours, required_valid_times
 from ..models import RunSelection
 from ..errors import InvalidQueryError
 from ..interpolation import wind_metrics
@@ -19,6 +19,9 @@ from .qnh import estimate_qnh
 TerrainProvider = Callable[[float, float], float | None]
 
 class PreparedForecast(WeatherDataset):
+    # Narrowing a snapshot can hide an overlapping source without changing its arrays.
+    _excluded_mslp_times: frozenset[datetime] = frozenset()
+
     def __init__(self, selection, surface, pressure, source_hashes, terrain_provider=None):
         super().__init__(selection, surface, pressure, source_hashes, pressure_levels=LEVELS_HPA)
         self.terrain_provider = terrain_provider
@@ -112,13 +115,17 @@ class PreparedForecast(WeatherDataset):
         times = _bracket_hours(valid, 1)
         if any((t, 0, "mslp") not in self.surface for t in times):
             return unavailable("TIME_NOT_PREPARED")
-        files = [f for f in self.selection.files if f.run_utc == run]
         hashes = {}
         for t in times:
-            source = _cover(files, "Lsurf", (t - run) // timedelta(hours=1))
-            if source is None or source.url not in self.source_hashes:
+            # Discovery's preferred file cannot identify which duplicate GRIB record survived.
+            hour = (t - run) // timedelta(hours=1)
+            sources = [f for f in self.selection.files if f.kind == "Lsurf" and f.run_utc == run
+                       and f.first_hour <= hour <= f.last_hour]
+            if (t in self._excluded_mslp_times or len(sources) != 1
+                    or sources[0].url not in self.source_hashes):
                 return unavailable("SOURCE_UNAVAILABLE")
-            hashes[source.url] = self.source_hashes[source.url]
+            url = sources[0].url
+            hashes[url] = self.source_hashes[url]
         pa, reason, samples = _sample(self.surface, "mslp", 0, times, query, positive=True)
         if reason:
             return unavailable(reason)

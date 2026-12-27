@@ -190,7 +190,7 @@ GSMでは追加のmanifest検証を有効にし、normalized SHA-256と入力raw
 破損やsource変更時は再decodeし、再構築不能はprocessing errorになる。
 必要fieldの検証はcache再利用前と新規保存前に行い、部分的なdecode結果を正常cacheとして公開しない。
 GSMにはRun単位のprepare lockも置き、異なる要求によるraw manifestの同時更新を直列化する。
-MSMの既存manifest/schema/keyは変更しない。
+MSMのNetCDF schemaとcache keyは維持する。MSMの[normalized manifest照合](architecture.md#cacheとmodel識別)は非WXにも適用する。
 
 ## 実行した検証
 

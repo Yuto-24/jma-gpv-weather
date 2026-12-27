@@ -174,7 +174,8 @@ def prepare_records(cache_dir, run, prepared_bounds, valid_times, paths, hashes,
             try:
                 if verify_manifest:
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    if (manifest.get("source_hashes") != hashes
+                    if (not isinstance(manifest, dict)
+                            or manifest.get("source_hashes") != hashes
                             or manifest.get("normalized_sha256") != sha256_file(normalized_path)):
                         raise ValueError("normalized cache hash/source mismatch")
                 surface, pressure = (load_records(normalized_path) if variables is None

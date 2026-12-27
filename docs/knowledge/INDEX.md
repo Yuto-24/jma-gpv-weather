@@ -9,6 +9,6 @@ No specialized source is indexed yet. Search existing project documentation befo
 
 | ID / entry | Trigger and scope | Status | Last verified / evidence |
 | --- | --- | --- | --- |
-| [wx-missing-records](entries/wx-missing-records.md) | RH・MSLP全NaN、未準備record、依存field追加、旧cache再生成 | verified | 2026-12-28 / Issue #22、PR #24、#28のMSLP回帰テスト |
+| [wx-missing-records](entries/wx-missing-records.md) | RH・MSLP全NaN、未準備record、依存field追加、旧cache再生成、Lsurf出典重複 | verified | 2026-12-28 / Issue #22、PR #24、#28・PR #29のMSLP回帰テスト |
 
 Use [TEMPLATE.md](TEMPLATE.md); keep details in their canonical document and link here. Do not turn this index into a transcript or broad file inventory.
