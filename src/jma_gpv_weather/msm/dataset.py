@@ -1,21 +1,27 @@
 from __future__ import annotations
+import math
+from datetime import datetime, timedelta
 from typing import Callable
-from .spec import LEVELS_HPA, required_valid_times
+from .spec import LEVELS_HPA, _bracket_hours, required_valid_times
 from ..models import RunSelection
 from ..errors import InvalidQueryError
 from ..interpolation import wind_metrics
 from ..models import (
     AloftQuery, AloftTemperatureQuery, Availability, EstimatedQnhQuery,
     SurfaceWindQuery, SurfaceTemperatureQuery, WeatherResult, ForecastRequirements, WeatherVariable,
-    HumidityProfileQuery, CloudCoverQuery,
+    HumidityProfileQuery, CloudCoverQuery, MslpQuery, Provenance, RunId,
 )
-from ..wx import query_wx
+from ..time_utils import UTC
+from ..wx import _sample, query_wx
 from ..weather import WeatherDataset, RecordMap
 from .qnh import estimate_qnh
 
 TerrainProvider = Callable[[float, float], float | None]
 
 class PreparedForecast(WeatherDataset):
+    # Narrowing a snapshot can hide an overlapping source without changing its arrays.
+    _excluded_mslp_times: frozenset[datetime] = frozenset()
+
     def __init__(self, selection, surface, pressure, source_hashes, terrain_provider=None):
         super().__init__(selection, surface, pressure, source_hashes, pressure_levels=LEVELS_HPA)
         self.terrain_provider = terrain_provider
@@ -32,6 +38,8 @@ class PreparedForecast(WeatherDataset):
         return self._check_altitude_coverage(query, needed["L-pall"])
 
     def query(self, query):
+        if isinstance(query, MslpQuery):
+            return self.query_mslp(query)
         if query.valid_time.tzinfo is None:
             raise InvalidQueryError("valid_time must be timezone-aware")
         if isinstance(query, (HumidityProfileQuery, CloudCoverQuery)):
@@ -76,6 +84,58 @@ class PreparedForecast(WeatherDataset):
             },
             provenance=self._provenance("bilinear,time-linear", {"u": u[1], "v": v[1]}),
         )
+
+    def query_mslp(self, query: MslpQuery) -> WeatherResult:
+        """Sample forecast mean sea level pressure directly from existing Lsurf records."""
+        if not isinstance(query, MslpQuery) or not isinstance(query.run, RunId):
+            raise InvalidQueryError("MSLP requires an MslpQuery with a fixed RunId")
+        if not isinstance(query.valid_time, datetime) or query.valid_time.utcoffset() is None:
+            raise InvalidQueryError("valid_time must be timezone-aware")
+        if not all(math.isfinite(v) for v in (query.latitude, query.longitude)):
+            raise InvalidQueryError("query coordinates must be finite")
+
+        run = self.selection.run_utc.astimezone(UTC)
+        valid = query.valid_time.astimezone(UTC)
+        trace = {"model": "MSM", "latitude": query.latitude, "longitude": query.longitude,
+                 "valid_time_utc": valid.isoformat(), "used_times_utc": ()}
+
+        def unavailable(reason):
+            return WeatherResult(Availability.UNAVAILABLE, "mslp", reason_code=reason,
+                                 provenance=Provenance(initial_time_utc=run, trace=trace))
+
+        if query.run.initial_time_utc.astimezone(UTC) != run:
+            return unavailable("RUN_MISMATCH")
+        available = [t for t, level, name in self.surface if level == 0 and name == "mslp"]
+        if not available:
+            return unavailable("DATA_NOT_PREPARED")
+        if not min(available) <= valid <= max(available):
+            return unavailable("TIME_OUTSIDE_COVERAGE")
+
+        # Never interpolate across a missing hourly slice, even at an exact hour.
+        times = _bracket_hours(valid, 1)
+        if any((t, 0, "mslp") not in self.surface for t in times):
+            return unavailable("TIME_NOT_PREPARED")
+        hashes = {}
+        for t in times:
+            # Discovery's preferred file cannot identify which duplicate GRIB record survived.
+            hour = (t - run) // timedelta(hours=1)
+            sources = [f for f in self.selection.files if f.kind == "Lsurf" and f.run_utc == run
+                       and f.first_hour <= hour <= f.last_hour]
+            if (t in self._excluded_mslp_times or len(sources) != 1
+                    or sources[0].url not in self.source_hashes):
+                return unavailable("SOURCE_UNAVAILABLE")
+            url = sources[0].url
+            hashes[url] = self.source_hashes[url]
+        pa, reason, samples = _sample(self.surface, "mslp", 0, times, query, positive=True)
+        if reason:
+            return unavailable(reason)
+        provenance = Provenance(
+            initial_time_utc=run, source_urls=tuple(hashes), source_hashes=hashes,
+            interpolation_method="bilinear" if len(times) == 1 else "bilinear,time-linear",
+            trace={**trace, "used_times_utc": tuple(t.isoformat() for t in times), "samples": samples},
+        )
+        return WeatherResult(Availability.AVAILABLE, "mslp",
+                             {"mslp_pa": pa, "mslp_hpa": pa / 100}, provenance=provenance)
 
     def query_estimated_qnh(self, query: EstimatedQnhQuery):
         if self.terrain_provider is None:

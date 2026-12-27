@@ -49,7 +49,7 @@ model固有のlisting解釈・必要時刻・Run選択は引き続きMSMにあ�
 
 `prepare_run(..., prepared_data=MsmPreparedData(...))`はraw/NetCDF/lockへ入らず、
 source identityとrecord構造を検証して、同じ必要field検証・`PreparedForecast`を使用する。
-既存normalized schema v1は変更しない。portable snapshotは独立したMSM schema v1で、
+非WXのnormalized schema v1は変更しない。portable snapshotは独立したMSM schema v1（WX recordを含む場合はv2）で、
 NumPy NPZとJSON metadataを使用し、pickleを読み込まない。
 詳細・制限・Pyodideでの検証手順は[MSM runtime境界](msm-runtime.md)を参照。
 
@@ -91,8 +91,9 @@ MSM探索のlisting失敗集約・Run選択は従来どおり。`NoCompatibleRun
 
 RunIdは初期時刻であり、モデル識別子ではない。MSMは従来のcache rootを使用し、
 GSMはその配下の`gsm-japan/`を独立rootにする。raw/normalized/listing/manifest/lockを含めて分離し、
-MSMの既存cacheを移設しない。GSMでは追加のnormalized hash/source照合を有効にする。
-MSMの既存manifest形式は変更しない。
+MSMの既存cacheを移設しない。両モデルともnormalized cacheを再利用する前に、
+manifestの原本URL・SHA-256の組とNetCDFのSHA-256を照合する。
+MSM非WXの旧manifestに`normalized_sha256`がない場合も、取得済みの原本から再生成する。
 
 CSVの`msm_wind_YYYYMMDD_*`出力名はPython importから独立した既存ファイル契約として維持する。
 package renameに関するPR #14の判断と、Issue #13で導入したモデル分離はこの境界で両立する。

@@ -112,6 +112,15 @@ class AloftTemperatureQuery(AloftQuery):
 
 
 @dataclass(frozen=True)
+class MslpQuery:
+    """Mean sea level pressure from an already prepared, explicitly pinned MSM run."""
+    latitude: float
+    longitude: float
+    valid_time: datetime
+    run: RunId
+
+
+@dataclass(frozen=True)
 class EstimatedQnhQuery:
     latitude: float
     longitude: float

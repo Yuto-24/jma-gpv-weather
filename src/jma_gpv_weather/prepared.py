@@ -99,6 +99,8 @@ def encode_prepared(data, model) -> bytes:
     schema = 2 if uses_wx_records(data.surface, data.pressure, model) else 1
     metadata = {"schema": schema, "model": model, "selection": asdict(data.selection),
                 "source_hashes": data.source_hashes, "records": []}
+    if model == "MSM" and data._excluded_mslp_times:
+        metadata["unattributed_mslp_times"] = sorted(data._excluded_mslp_times)
     arrays = {}
     for group, records in (("surface", data.surface), ("pressure", data.pressure)):
         if records:
@@ -159,6 +161,11 @@ def decode_prepared(cls, payload: bytes, *, model, error_type, expected_sha256=N
                     grids[group] = (archive[f"{group}_latitude"], archive[f"{group}_longitude"])
                 groups[group][key] = (archive[f"r{index}"], *grids[group])
             result = cls(selection, groups["surface"], groups["pressure"], metadata["source_hashes"])
+            if model == "MSM" and "unattributed_mslp_times" in metadata:
+                times = metadata["unattributed_mslp_times"]
+                if not isinstance(times, list) or len(times) > len(groups["surface"]):
+                    raise ValueError("invalid unattributed MSLP times")
+                result._excluded_mslp_times = frozenset(datetime.fromisoformat(t) for t in times)
             result.validate()
             if metadata["schema"] == 1 and uses_wx_records(result.surface, result.pressure, model):
                 raise ValueError("WX records require portable schema 2")

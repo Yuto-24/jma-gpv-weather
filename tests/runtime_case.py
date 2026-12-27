@@ -14,7 +14,7 @@ import numpy as np
 
 from jma_gpv_weather import (
     AloftQuery, AloftTemperatureQuery, Bounds, CoveragePoint, ForecastRequirements,
-    MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
+    MslpQuery, MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
     WeatherVariable,
 )
 from jma_gpv_weather.msm.spec import LEVELS_HPA
@@ -56,7 +56,8 @@ def records():
     surface, pressure = {}, {}
     for hour in (1, 2):
         valid = INITIAL + timedelta(hours=hour)
-        for level, name, base in ((2, "tmp_surface", 290.), (10, "u", 5.), (10, "v", -2.)):
+        for level, name, base in ((2, "tmp_surface", 290.), (10, "u", 5.), (10, "v", -2.),
+                                  (0, "mslp", 101000.)):
             surface[valid, level, name] = (base + offset + hour, lat, lon)
     for hour in (0, 3):
         valid = INITIAL + timedelta(hours=hour)
@@ -87,6 +88,7 @@ def queries():
         AloftTemperatureQuery(30.4, 130.7, VALID, 1500),
         SurfaceTemperatureQuery(30.4, 130.7, VALID),
         SurfaceWindQuery(30.4, 130.7, VALID),
+        MslpQuery(30.4, 130.7, VALID, RunId(INITIAL - timedelta(hours=3))),
         AloftQuery(30.4, 130.7, VALID, 9000),
     )
 

@@ -1,5 +1,5 @@
 """Executed unchanged in Node and Chromium Pyodide against the desktop fixture."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 from jma_gpv_weather import (
     AloftQuery, AloftTemperatureQuery, Bounds, CoveragePoint, ForecastRequirements,
-    MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
+    MslpQuery, MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
     WeatherVariable,
 )
 from jma_gpv_weather.errors import CacheIntegrityError, MissingVariableError, SelectedRunCoverageError
@@ -74,6 +74,7 @@ def acceptance():
         AloftTemperatureQuery(30.4, 130.7, valid, 1500),
         SurfaceTemperatureQuery(30.4, 130.7, valid),
         SurfaceWindQuery(30.4, 130.7, valid),
+        MslpQuery(30.4, 130.7, valid, selected),
         AloftQuery(30.4, 130.7, valid, 9000),
     )
     result = json.loads(json.dumps({
@@ -84,6 +85,7 @@ def acceptance():
         "altitude": [asdict(forecast.check_altitude_coverage(query)) for query in (queries[0], queries[-1])],
     }, default=str))
     compare(result, case["expected"])
+    assert data.query_mslp(queries[4]) == forecast.query(queries[4])
     assert not Path("/no-cache").exists()
     warm = MsmPreparedData.from_bytes(data.to_bytes())
     assert client.prepare_run(selected, req, prepared_data=warm).query(queries[0]) == forecast.query(queries[0])
@@ -98,6 +100,21 @@ def acceptance():
     assert narrowed.query(queries[0]).availability.value == "unavailable"
     portable_narrowed = MsmPreparedData.from_bytes(MsmPreparedData.from_forecast(narrowed).to_bytes())
     assert client.prepare_run(selected, narrow, prepared_data=portable_narrowed).query(queries[2]) == surface_result
+    # A second source covers FH5 only. Narrowing must not invent a unique origin.
+    original, = portable_narrowed.selection.files
+    extra = replace(original, name=original.name.replace("00-15", "05-33"),
+                    url=original.url.replace("00-15", "05-33"), first_hour=5, last_hour=33)
+    overlap = replace(portable_narrowed,
+                      selection=replace(portable_narrowed.selection, files=(original, extra)),
+                      source_hashes={**portable_narrowed.source_hashes, extra.url: "a" * 64})
+    overlap = MsmPreparedData.from_bytes(overlap.to_bytes())
+    assert overlap.query_mslp(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    subset = client.prepare_run(selected, narrow, prepared_data=overlap)
+    assert subset.query(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    saved = MsmPreparedData.from_bytes(MsmPreparedData.from_forecast(subset).to_bytes())
+    assert saved.query_mslp(queries[4]).reason_code == "SOURCE_UNAVAILABLE"
+    on_hour = replace(queries[4], valid_time=initial + timedelta(hours=1))
+    assert saved.query_mslp(on_hour) == data.query_mslp(on_hour)
     damaged = bytearray(payload)
     with ZipFile(BytesIO(payload)) as archive:
         member = archive.getinfo("metadata.npy")

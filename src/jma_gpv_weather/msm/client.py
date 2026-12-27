@@ -150,7 +150,7 @@ class MsmClient:
         with msm_error_boundary():
             surface, pressure = prepare_records(
                 self.cache_dir, run, prepared_bounds, valid_times, paths, hashes,
-                pressure_levels=LEVELS_HPA,
+                pressure_levels=LEVELS_HPA, verify_manifest=True,
                 **({"variables": requirements.variables,
                     "validate_records": lambda s, p: self._validate_prepared(requirements, needed, s, p)}
                    if requirements.variables & WX_VARIABLES else {}),
