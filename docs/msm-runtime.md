@@ -156,7 +156,8 @@ model変換を再実装するためのAPIではなく、library producerが生�
 - 他モデル、構造破損、source/hash/gridの不一致は`CacheIntegrityError`。
   正常な構造でも要求fieldが不足すれば従来と同じ`MissingVariableError`。
   selected Run/fileの時刻範囲が要求を覆わなければ`SelectedRunCoverageError`。
-  他Runのpayloadをselected Runへ取り付けようとした場合は`CacheIntegrityError`。
+  別Runのpayloadでは、`available_runs`省略時は選択候補に指定Runがなく`SelectedRunCoverageError`。
+  `available_runs`から指定Runが選択できてもpayloadと一致しなければ`CacheIntegrityError`。
 - 必要なfield、時間端、全ての既存気圧面を同じ`MsmClient`の検証で確認する。
   NaNは埋めない。post-prepare altitude coverageではデータ欠測を
   `SOURCE_VALUE_UNAVAILABLE`、正常なHGT範囲外を`ALTITUDE_OUTSIDE_HGT_RANGE`と区別する。
@@ -169,7 +170,7 @@ snapshotだけで元fileに存在する全時刻が準備済みとはみなさ�
 SHA-256へ反映し、採用しなかったproduct/fileの時刻範囲のrecordも除外する。
 元snapshotのsource一覧・hash・recordは変更しない。
 
-portable形式はMSM schema v1のNPZ。JSON metadataにmodel / schema / selection / source hashes / record keyを持ち、
+portable形式はMSM schema v1（[WX record](wx.md)を含む場合はv2）のNPZ。JSON metadataにmodel / schema / selection / source hashes / record keyを持ち、
 値配列とproductごとの格子を保存する。NPZのCRCと構造検証を行い、`allow_pickle=False`で読む。
 既存NetCDF normalized schema v1 / cache key / manifestは変更しない。
 `from_bytes`は`np.load`より前に、圧縮payload **32 MiB**、ZIP member **2048個**、

@@ -9,7 +9,7 @@ import re
 import numpy as np
 
 from ..errors import CacheIntegrityError, SelectedRunCoverageError
-from ..models import RemoteFile, RunSelection
+from ..models import MslpQuery, RemoteFile, RunSelection, WeatherResult
 from ..prepared import encode_prepared, decode_prepared
 from ..weather import RecordMap
 from ..models import PRESSURE_RH_LEVELS_HPA
@@ -119,6 +119,13 @@ class MsmPreparedData:
                 ):
                     invalid("inconsistent product grids")
                 reference = lat, lon
+
+    def query_mslp(self, query: MslpQuery) -> WeatherResult:
+        """Query this snapshot directly, even when no other fields were prepared."""
+        from .dataset import PreparedForecast
+        self.validate()
+        forecast = PreparedForecast(self.selection, self.surface, self.pressure, self.source_hashes)
+        return forecast.query_mslp(query)
 
     def _prepare(self, selection, requirements, *, terrain_provider=None):
         """Internal assembly used by MsmClient after its ordinary Run selection."""

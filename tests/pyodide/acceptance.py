@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 from jma_gpv_weather import (
     AloftQuery, AloftTemperatureQuery, Bounds, CoveragePoint, ForecastRequirements,
-    MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
+    MslpQuery, MsmClient, MsmPreparedData, RunId, SurfaceTemperatureQuery, SurfaceWindQuery,
     WeatherVariable,
 )
 from jma_gpv_weather.errors import CacheIntegrityError, MissingVariableError, SelectedRunCoverageError
@@ -74,6 +74,7 @@ def acceptance():
         AloftTemperatureQuery(30.4, 130.7, valid, 1500),
         SurfaceTemperatureQuery(30.4, 130.7, valid),
         SurfaceWindQuery(30.4, 130.7, valid),
+        MslpQuery(30.4, 130.7, valid, selected),
         AloftQuery(30.4, 130.7, valid, 9000),
     )
     result = json.loads(json.dumps({
@@ -84,6 +85,7 @@ def acceptance():
         "altitude": [asdict(forecast.check_altitude_coverage(query)) for query in (queries[0], queries[-1])],
     }, default=str))
     compare(result, case["expected"])
+    assert data.query_mslp(queries[4]) == forecast.query(queries[4])
     assert not Path("/no-cache").exists()
     warm = MsmPreparedData.from_bytes(data.to_bytes())
     assert client.prepare_run(selected, req, prepared_data=warm).query(queries[0]) == forecast.query(queries[0])

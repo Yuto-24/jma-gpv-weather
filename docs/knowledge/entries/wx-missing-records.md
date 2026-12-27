@@ -2,9 +2,9 @@
 
 - ID: wx-missing-records
 - Status: verified
-- Scope: jma-gpv-weather 0.7.0、WX normalized cache / portable snapshot
-- Trigger / search terms: RH、全NaN、MissingVariableError、warm cache、schema 2
-- Last verified: 2026-11-26、Issue #22実装時
+- Scope: WX normalized cache / portable snapshot、MSLP照会と従来の非WXキャッシュ
+- Trigger / search terms: RH、MSLP、全NaN、MissingVariableError、warm cache、schema 2
+- Last verified: 2026-12-28、Issue #28のMSLP回帰テスト（WXは2026-11-26、Issue #22）
 - Evidence: [WX契約](../../wx.md)、[回帰テスト](../../../tests/test_wx.py)、[実GPV測定](../../evidence/issue-22/measurements.json)
 
 ## Observation and impact
@@ -39,3 +39,11 @@ WX namespaceを`v4-wx-*`へ更新し、旧キャッシュを再デコードす�
 `test_pre_fix_wind_plus_wx_cache_is_rebuilt`で、有効な旧manifestを持つTMP欠落cacheからの
 再生成、温度・高度coverage・provenanceの回復、次回のwarm reuseを両モデルで検証する。
 schemaの変更とは独立して、依存field変更時は既存cacheの無効化または再検証も必要になる。
+
+## MSLP単独照会での旧キャッシュの制約
+
+[#28の回帰テスト](../../../tests/test_mslp.py)では、中間の毎時面が全NaNの場合、
+直接照会では`MISSING_SOURCE_VALUE`、従来の非WX NetCDF v1を再読込すると
+`TIME_NOT_PREPARED`となった。portableに元の面が残っていれば全NaNと未収録を区別できる。
+既存キャッシュでは消えた面を復元できないため、MSLPは必ず要求時刻から必要な毎時面を決める。
+残存する面だけで時刻を挟むと欠測の前後で補間してしまう。

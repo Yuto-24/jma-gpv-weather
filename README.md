@@ -17,6 +17,7 @@ JMA GPV向けの取得・cache・補間基盤です。対応モデルはMSMとGS
 - 保存済みRunの固定と、より新しいRunの`UPDATE_AVAILABLE`通知
 - HGTを用いた任意MSL高度のU/V/TMP補間
 - AGL 0 m要求に対するMSM 10 m AGL地上風
+- 取得済みMSMの固定Runから海面更正気圧（MSLP）を単独照会
 - 地点標高とMSMモデル地形を使う`MSM-derived estimated QNH`
 - 元URL、SHA-256、格子点、気圧面、補間方式のprovenance
 - `.part`再開、atomic write、ファイルlock、raw/NetCDFキャッシュ
@@ -135,6 +136,47 @@ data/
 
 CSV CLIは既存の`data/RUN_ID/*.bin`を再利用します。Weather APIは`data/raw/RUN_ID/`を使用します。破損ファイルは削除せず`.corrupt.TIMESTAMP`へ退避します。RISHへのアクセスを集中させないため、ダウンロードは逐次実行します。
 
+## 取得済みMSMの海面更正気圧（MSLP）
+
+`MslpQuery`は地形・標高・他の気象要素を使わず、取得済みのLsurfを照会します。
+MSLPはモデルの予報値です。正式な観測QNHや推定QNHへの換算は行いません。
+
+```python
+from datetime import datetime, timezone
+from jma_gpv_weather import Availability, MslpQuery, MsmPreparedData, RunId
+
+# payload は取得済み区画の bytes、digest はその区画の manifest にある SHA-256
+data = MsmPreparedData.from_bytes(payload, expected_sha256=digest)
+run = RunId(datetime(2026, 9, 15, 18, tzinfo=timezone.utc))
+valid = datetime(2026, 9, 16, 3, 30, tzinfo=timezone.utc)
+result = data.query_mslp(MslpQuery(31.8772222222, 131.4486111111, valid, run))
+if result.availability == Availability.AVAILABLE:
+    print(result.values["mslp_pa"], result.values["mslp_hpa"], result.provenance)
+else:
+    print(result.reason_code)
+```
+
+準備済みのMSM `PreparedForecast`でも同じqueryを`query` / `query_many`へ渡せます。
+取得やRunの再選択は行いません。正時は当該面だけ、端数時刻は隣接する毎時2面だけを使い、
+各面で双線形補間してから時間方向に線形補間します。欠けた時刻を飛び越えず、外挿もしません。
+返却するPaとhPa（Pa ÷ 100）は丸めません。
+
+`provenance.initial_time_utc`が実Run、`trace`の`model`、`latitude`、`longitude`、
+`valid_time_utc`、`used_times_utc`がモデル、地点、要求UTC時刻、使用UTC時刻（昇順のISO形式）です。
+`source_urls`と`source_hashes`は該当するLsurf原本の出典です。区画ごとのSHA-256は呼出側で保持します。
+
+| unavailable の理由 | 条件 |
+| --- | --- |
+| `RUN_MISMATCH` | 指定Runと実Runが異なる |
+| `DATA_NOT_PREPARED` | MSLPが未収録 |
+| `TIME_OUTSIDE_COVERAGE` / `TIME_NOT_PREPARED` | 収録時刻の範囲外 / 範囲内で必要な面が欠落 |
+| `LOCATION_NOT_PREPARED` | 収録格子の範囲外 |
+| `MISSING_SOURCE_VALUE` / `INVALID_SOURCE_VALUE` | 必要な格子値が非有限 / 0以下 |
+| `SOURCE_UNAVAILABLE` | 準備済み予報で使用面に対応するRunの原本やハッシュが不足 |
+
+取得不能時は値と使用時刻を空にします。従来の非WX NetCDFキャッシュからの復元時には
+[全NaNの面が未収録として扱われます](docs/knowledge/entries/wx-missing-records.md)。
+
 ## MSM推定QNH
 
 QNH推定には、Lsurfの地上気圧・気温・相対湿度に加え、気象庁MSMモデル地形`Pzs`が必要です。
@@ -147,7 +189,7 @@ jma-gpv-weather prepare-terrain \
 
 RISHの通常の`gpv/original`一覧にはPzsがないため、公式ソースから別途入手してください。Pzsがない場合、風・気温・地上風は使用できますが、QNHだけが`MODEL_TERRAIN_UNAVAILABLE`になります。外部DEMや海面更正気圧へ暗黙にフォールバックしません。
 
-QNH結果には必ず`MSM-derived estimated QNH`、`ESTIMATED_QNH_NOT_OFFICIAL`、使用地形、地点標高、診断用MSLP、計算方式versionを付与します。
+QNH推定の成功時には`MSM-derived estimated QNH`、`ESTIMATED_QNH_NOT_OFFICIAL`、使用地形、地点標高、診断用MSLP、計算方式versionを付与します。診断用MSLPは未収録なら`None`です。
 
 ## 出典
 
