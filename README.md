@@ -138,7 +138,7 @@ CSV CLIは既存の`data/RUN_ID/*.bin`を再利用します。Weather APIは`dat
 
 ## 取得済みMSMの海面更正気圧（MSLP）
 
-`MslpQuery`は地形・標高・他の気象要素を使わず、取得済みのLsurfを照会します。
+0.9.0から、`MslpQuery`で地形・標高・他の気象要素を使わずに取得済みのLsurfを照会できます。
 MSLPはモデルの予報値です。正式な観測QNHや推定QNHへの換算は行いません。
 
 ```python

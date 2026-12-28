@@ -1,4 +1,5 @@
 include docs/*.md
+include docs/knowledge/entries/wx-missing-records.md
 include tests/*runtime_case.py
 include scripts/measure_wx.py
 recursive-include docs/evidence/issue-22 *.json
